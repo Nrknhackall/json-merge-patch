@@ -1,0 +1,50 @@
+"""Apply an RFC 7396 JSON Merge Patch to a JSON document."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def apply_merge_patch(target: Any, patch: Any) -> Any:
+    """Return a new value after applying the JSON Merge Patch document."""
+    if not isinstance(patch, dict):
+        return copy.deepcopy(patch)
+    result = copy.deepcopy(target) if isinstance(target, dict) else {}
+    for key, value in patch.items():
+        if value is None:
+            result.pop(key, None)
+        else:
+            result[key] = apply_merge_patch(result.get(key), value)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Apply an RFC 7396 JSON Merge Patch locally.")
+    parser.add_argument("target", type=Path, help="UTF-8 JSON document to patch")
+    parser.add_argument("patch", type=Path, help="UTF-8 JSON Merge Patch document")
+    parser.add_argument("output", help="output file path or - for standard output")
+    args = parser.parse_args(argv)
+    try:
+        if args.output != "-" and Path(args.output).resolve() in (args.target.resolve(), args.patch.resolve()):
+            raise ValueError("output must not overwrite either input file")
+        target = json.loads(args.target.read_text(encoding="utf-8-sig"))
+        patch_value = json.loads(args.patch.read_text(encoding="utf-8-sig"))
+        result = apply_merge_patch(target, patch_value)
+        rendered = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        if args.output == "-":
+            sys.stdout.write(rendered)
+        else:
+            Path(args.output).write_text(rendered, encoding="utf-8", newline="\n")
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        print(f"json-merge-patch: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
