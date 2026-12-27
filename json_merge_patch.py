@@ -20,12 +20,22 @@ def apply_merge_patch(target: Any, patch: Any) -> Any:
     if not isinstance(patch, dict):
         return copy.deepcopy(patch)
     result = copy.deepcopy(target) if isinstance(target, dict) else {}
+    _merge_object(result, patch)
+    return result
+
+
+def _merge_object(target: dict[str, Any], patch: dict[str, Any]) -> None:
     for key, value in patch.items():
         if value is None:
-            result.pop(key, None)
+            target.pop(key, None)
+        elif isinstance(value, dict):
+            nested = target.get(key)
+            if not isinstance(nested, dict):
+                nested = {}
+                target[key] = nested
+            _merge_object(nested, value)
         else:
-            result[key] = apply_merge_patch(result.get(key), value)
-    return result
+            target[key] = copy.deepcopy(value)
 
 
 def _same_file(path: Path, input_path: Path) -> bool:
