@@ -1,6 +1,10 @@
+import io
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from json_merge_patch import apply_merge_patch
+from json_merge_patch import apply_merge_patch, main
 
 
 class MergePatchTests(unittest.TestCase):
@@ -37,6 +41,29 @@ class MergePatchTests(unittest.TestCase):
         patch = {"a": {"b": 1}}
         apply_merge_patch({}, patch)
         self.assertEqual(patch, {"a": {"b": 1}})
+
+    def test_cli_rejects_nonstandard_json_constants_in_either_input(self):
+        cases = [
+            ("NaN", "{}"),
+            ("Infinity", "{}"),
+            ("-Infinity", "{}"),
+            ("{}", '{"value": NaN}'),
+            ("{}", '{"value": Infinity}'),
+            ("{}", '{"value": -Infinity}'),
+        ]
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target_path = root / "target.json"
+            patch_path = root / "patch.json"
+            output_path = root / "output.json"
+            for target, patch in cases:
+                with self.subTest(target=target, patch=patch):
+                    target_path.write_text(target, encoding="utf-8")
+                    patch_path.write_text(patch, encoding="utf-8")
+                    with redirect_stderr(io.StringIO()):
+                        exit_code = main([str(target_path), str(patch_path), str(output_path)])
+                    self.assertEqual(exit_code, 2)
+                    self.assertFalse(output_path.exists())
 
 
 if __name__ == "__main__":
