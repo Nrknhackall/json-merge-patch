@@ -28,6 +28,16 @@ def apply_merge_patch(target: Any, patch: Any) -> Any:
     return result
 
 
+def _same_file(path: Path, input_path: Path) -> bool:
+    """Check path identity, including hard links to an existing input."""
+    if path.resolve() == input_path.resolve():
+        return True
+    try:
+        return path.samefile(input_path)
+    except FileNotFoundError:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Apply an RFC 7396 JSON Merge Patch locally.")
     parser.add_argument("target", type=Path, help="UTF-8 JSON document to patch")
@@ -35,8 +45,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("output", help="output file path or - for standard output")
     args = parser.parse_args(argv)
     try:
-        if args.output != "-" and Path(args.output).resolve() in (args.target.resolve(), args.patch.resolve()):
-            raise ValueError("output must not overwrite either input file")
+        if args.output != "-":
+            output_path = Path(args.output)
+            if _same_file(output_path, args.target) or _same_file(output_path, args.patch):
+                raise ValueError("output must not overwrite either input file")
         target = json.loads(
             args.target.read_text(encoding="utf-8-sig"),
             parse_constant=_reject_non_json_constant,

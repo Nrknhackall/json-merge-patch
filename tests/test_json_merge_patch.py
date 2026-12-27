@@ -1,6 +1,7 @@
 import io
+import os
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -64,6 +65,66 @@ class MergePatchTests(unittest.TestCase):
                         exit_code = main([str(target_path), str(patch_path), str(output_path)])
                     self.assertEqual(exit_code, 2)
                     self.assertFalse(output_path.exists())
+
+    def test_cli_rejects_output_hard_link_to_either_input(self):
+        for input_name in ("target", "patch"):
+            with self.subTest(input_name=input_name), TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                target_path = root / "target.json"
+                patch_path = root / "patch.json"
+                output_path = root / "output.json"
+                target_path.write_text('{"value": 1}\n', encoding="utf-8")
+                patch_path.write_text('{"value": 2}\n', encoding="utf-8")
+                input_path = target_path if input_name == "target" else patch_path
+                original_target = target_path.read_bytes()
+                original_patch = patch_path.read_bytes()
+                try:
+                    os.link(input_path, output_path)
+                except OSError as exc:
+                    self.skipTest(f"hard links are unavailable: {exc}")
+
+                with redirect_stderr(io.StringIO()):
+                    exit_code = main([str(target_path), str(patch_path), str(output_path)])
+
+                self.assertEqual(exit_code, 2)
+                self.assertEqual(target_path.read_bytes(), original_target)
+                self.assertEqual(patch_path.read_bytes(), original_patch)
+
+    def test_cli_rejects_output_path_equal_to_either_input(self):
+        for input_name in ("target", "patch"):
+            with self.subTest(input_name=input_name), TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory)
+                target_path = root / "target.json"
+                patch_path = root / "patch.json"
+                target_path.write_text('{"value": 1}\n', encoding="utf-8")
+                patch_path.write_text('{"value": 2}\n', encoding="utf-8")
+                original_target = target_path.read_bytes()
+                original_patch = patch_path.read_bytes()
+                output_path = target_path if input_name == "target" else patch_path
+
+                with redirect_stderr(io.StringIO()):
+                    exit_code = main([str(target_path), str(patch_path), str(output_path)])
+
+                self.assertEqual(exit_code, 2)
+                self.assertEqual(target_path.read_bytes(), original_target)
+                self.assertEqual(patch_path.read_bytes(), original_patch)
+
+    def test_cli_writes_distinct_file_and_stdout(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target_path = root / "target.json"
+            patch_path = root / "patch.json"
+            output_path = root / "output.json"
+            target_path.write_text('{"value": 1}\n', encoding="utf-8")
+            patch_path.write_text('{"value": 2}\n', encoding="utf-8")
+
+            self.assertEqual(main([str(target_path), str(patch_path), str(output_path)]), 0)
+            self.assertEqual(output_path.read_text(encoding="utf-8"), '{\n  "value": 2\n}\n')
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main([str(target_path), str(patch_path), "-"]), 0)
+            self.assertEqual(stdout.getvalue(), '{\n  "value": 2\n}\n')
 
 
 if __name__ == "__main__":
