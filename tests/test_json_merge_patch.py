@@ -4,7 +4,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
+import json_merge_patch
 from json_merge_patch import apply_merge_patch, main
 
 
@@ -42,6 +44,25 @@ class MergePatchTests(unittest.TestCase):
         patch = {"a": {"b": 1}}
         apply_merge_patch({}, patch)
         self.assertEqual(patch, {"a": {"b": 1}})
+
+    def test_nested_patch_copies_target_once(self):
+        depth = 60
+        target = {"value": "before"}
+        patch_value = {"value": "after"}
+        for _ in range(depth):
+            target = {"child": target}
+            patch_value = {"child": patch_value}
+
+        original_deepcopy = json_merge_patch.copy.deepcopy
+        with patch("json_merge_patch.copy.deepcopy", wraps=original_deepcopy) as deepcopy:
+            result = apply_merge_patch(target, patch_value)
+
+        self.assertEqual(deepcopy.call_count, 2)
+        for _ in range(depth):
+            target = target["child"]
+            result = result["child"]
+        self.assertEqual(target["value"], "before")
+        self.assertEqual(result["value"], "after")
 
     def test_cli_rejects_nonstandard_json_constants_in_either_input(self):
         cases = [
