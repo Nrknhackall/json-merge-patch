@@ -10,6 +10,11 @@ from pathlib import Path
 from typing import Any
 
 
+def _reject_non_json_constant(value: str) -> None:
+    """Reject Python's non-standard NaN and Infinity JSON extensions."""
+    raise ValueError(f"invalid JSON constant: {value}")
+
+
 def apply_merge_patch(target: Any, patch: Any) -> Any:
     """Return a new value after applying the JSON Merge Patch document."""
     if not isinstance(patch, dict):
@@ -32,8 +37,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.output != "-" and Path(args.output).resolve() in (args.target.resolve(), args.patch.resolve()):
             raise ValueError("output must not overwrite either input file")
-        target = json.loads(args.target.read_text(encoding="utf-8-sig"))
-        patch_value = json.loads(args.patch.read_text(encoding="utf-8-sig"))
+        target = json.loads(
+            args.target.read_text(encoding="utf-8-sig"),
+            parse_constant=_reject_non_json_constant,
+        )
+        patch_value = json.loads(
+            args.patch.read_text(encoding="utf-8-sig"),
+            parse_constant=_reject_non_json_constant,
+        )
         result = apply_merge_patch(target, patch_value)
         rendered = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         if args.output == "-":
