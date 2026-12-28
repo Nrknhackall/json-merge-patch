@@ -88,6 +88,27 @@ class MergePatchTests(unittest.TestCase):
                     self.assertEqual(exit_code, 2)
                     self.assertFalse(output_path.exists())
 
+    def test_cli_rejects_duplicate_members_in_either_input_at_any_depth(self):
+        cases = [
+            ('{"duplicate": 1, "duplicate": 2}', "{}"),
+            ('{"nested": {"duplicate": 1, "duplicate": 2}}', "{}"),
+            ("{}", '{"duplicate": 1, "duplicate": 2}'),
+            ("{}", '{"nested": {"duplicate": 1, "duplicate": 2}}'),
+        ]
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target_path = root / "target.json"
+            patch_path = root / "patch.json"
+            output_path = root / "output.json"
+            for target, patch_value in cases:
+                with self.subTest(target=target, patch=patch_value):
+                    target_path.write_text(target, encoding="utf-8")
+                    patch_path.write_text(patch_value, encoding="utf-8")
+                    with redirect_stderr(io.StringIO()):
+                        exit_code = main([str(target_path), str(patch_path), str(output_path)])
+                    self.assertEqual(exit_code, 2)
+                    self.assertFalse(output_path.exists())
+
     def test_cli_escapes_unpaired_surrogates_in_utf8_output(self):
         with TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)

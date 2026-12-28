@@ -15,6 +15,16 @@ def _reject_non_json_constant(value: str) -> None:
     raise ValueError(f"invalid JSON constant: {value}")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate member names instead of silently discarding values."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object member name")
+        result[key] = value
+    return result
+
+
 def apply_merge_patch(target: Any, patch: Any) -> Any:
     """Return a new value after applying the JSON Merge Patch document."""
     if not isinstance(patch, dict):
@@ -73,10 +83,12 @@ def main(argv: list[str] | None = None) -> int:
         target = json.loads(
             args.target.read_text(encoding="utf-8-sig"),
             parse_constant=_reject_non_json_constant,
+            object_pairs_hook=_unique_object,
         )
         patch_value = json.loads(
             args.patch.read_text(encoding="utf-8-sig"),
             parse_constant=_reject_non_json_constant,
+            object_pairs_hook=_unique_object,
         )
         result = apply_merge_patch(target, patch_value)
         rendered = _render_json(result)
