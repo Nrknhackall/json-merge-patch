@@ -14,7 +14,7 @@ py json_merge_patch.py target.json patch.json result.json
 py json_merge_patch.py target.json patch.json -
 ```
 
-The output path must differ from both input paths. Invalid JSON returns exit code `2` and does not create an output file. Non-standard constants such as `NaN`, `Infinity`, and `-Infinity` are rejected in either input.
+The output path must differ from both input paths. Invalid JSON returns exit code `2` and does not create an output file. Non-standard constants such as `NaN`, `Infinity`, and `-Infinity` are rejected in either input. Escaped unpaired UTF-16 surrogates stay escaped in the output so the file remains valid UTF-8.
 
 ## Tests
 

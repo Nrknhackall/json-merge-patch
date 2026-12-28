@@ -48,6 +48,17 @@ def _same_file(path: Path, input_path: Path) -> bool:
         return False
 
 
+def _render_json(value: Any) -> str:
+    """Render readable UTF-8 JSON, escaping code points UTF-8 cannot encode."""
+    rendered = json.dumps(value, ensure_ascii=False, indent=2)
+    escaped = "".join(
+        f"\\u{ord(character):04x}"
+        if 0xD800 <= ord(character) <= 0xDFFF else character
+        for character in rendered
+    )
+    return escaped + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Apply an RFC 7396 JSON Merge Patch locally.")
     parser.add_argument("target", type=Path, help="UTF-8 JSON document to patch")
@@ -68,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
             parse_constant=_reject_non_json_constant,
         )
         result = apply_merge_patch(target, patch_value)
-        rendered = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+        rendered = _render_json(result)
         if args.output == "-":
             sys.stdout.write(rendered)
         else:
