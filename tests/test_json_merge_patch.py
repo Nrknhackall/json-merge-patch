@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -86,6 +87,31 @@ class MergePatchTests(unittest.TestCase):
                         exit_code = main([str(target_path), str(patch_path), str(output_path)])
                     self.assertEqual(exit_code, 2)
                     self.assertFalse(output_path.exists())
+
+    def test_cli_escapes_unpaired_surrogates_in_utf8_output(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            target_path = root / "target.json"
+            patch_path = root / "patch.json"
+            output_path = root / "output.json"
+            target_path.write_text("{}", encoding="utf-8")
+            patch_path.write_text(r'["\ud800", "\udc00", "雪", "\ud83d\ude00"]',
+                                  encoding="utf-8")
+            expected = ["\ud800", "\udc00", "雪", "😀"]
+
+            self.assertEqual(main([str(target_path), str(patch_path), str(output_path)]), 0)
+            output_bytes = output_path.read_bytes()
+            output_text = output_bytes.decode("utf-8")
+            self.assertIn(r'"\ud800"', output_text)
+            self.assertIn(r'"\udc00"', output_text)
+            self.assertIn("雪", output_text)
+            self.assertEqual(json.loads(output_text), expected)
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                self.assertEqual(main([str(target_path), str(patch_path), "-"]), 0)
+            self.assertEqual(json.loads(stdout.getvalue()), expected)
+            self.assertIn(r'"\ud800"', stdout.getvalue())
 
     def test_cli_rejects_output_hard_link_to_either_input(self):
         for input_name in ("target", "patch"):
